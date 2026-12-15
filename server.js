@@ -1,12 +1,12 @@
 const http = require('http');
 const { WebSocketServer } = require('ws');
 
-const MAPS = ['meadow', 'parkour'];
+const MAPS = ['meadow', 'parkour', 'ragdoll'];
 const ANIMS = ['Idle', 'Walk', 'Jump', 'Fall', 'Land'];
 const LIMIT = 16; // игроков на карту
 
 const server = http.createServer((req, res) => res.end('humo server is alive'));
-const wss = new WebSocketServer({ server, maxPayload: 1024 });
+const wss = new WebSocketServer({ server, maxPayload: 4096 });
 let nextId = 1;
 
 const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
@@ -34,6 +34,18 @@ wss.on('connection', (ws) => {
     } else if (m.t === 's' && ws.map && Array.isArray(m.p) && ANIMS.includes(m.a)) {
       ws.last = { t: 's', id: ws.id, p: m.p.slice(0, 3).map(num), r: num(m.r), a: m.a, k: num(m.k) };
       for (const c of roommates(ws)) send(c, ws.last);
+    } else if (m.t === 'r' && ws.map && Array.isArray(m.p) && m.p.length === 60) {
+      ws.last = { t: 'r', id: ws.id, p: m.p.map(num) };
+      for (const c of roommates(ws)) send(c, ws.last);
+    } else if (m.t === 'hit' && ws.map) {
+      const to = roommates(ws).find((c) => c.id === m.to);
+      if (!to) return;
+      const v3 = (a) => Array.isArray(a) && a.length === 3 ? a.map((x) => Math.max(-25, Math.min(25, num(x)))) : null;
+      const out = { t: 'hit', id: ws.id };
+      if (v3(m.g)) out.g = v3(m.g);
+      else if (v3(m.f)) { out.f = v3(m.f); out.l = Number.isInteger(m.l) && m.l >= 0 && m.l <= 4 ? m.l : -1; }
+      else return;
+      send(to, out);
     }
   });
   ws.on('close', () => {
